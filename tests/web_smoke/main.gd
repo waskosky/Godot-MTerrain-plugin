@@ -323,6 +323,18 @@ func _verify_bounded_runtime() -> String:
 	)
 	if not bool(queued.get("ok", false)):
 		return "matching right Web seam tile failed to queue: %s" % JSON.stringify(queued)
+	# Move inside the same region between upload and shape refresh. The ray
+	# checks below must still sample the newly committed seam on both sides.
+	for step_index in 256:
+		var step: Dictionary = _terrain.call(&"step_runtime_work", 128, 1)
+		if not step.ok or step.sample_ops > 128 or step.region_ops > 1:
+			return "right Web seam edit exceeded its work budget"
+		if not step.completed.is_empty():
+			break
+	collision = _terrain.call(&"request_runtime_collision_focus", 129, 64, 1, 2, 2)
+	if not collision.ok or collision.pending_operations < 1 \
+	or _terrain.call(&"get_runtime_state").collision.ready:
+		return "Web refocus lost the pending seam refresh"
 	_drain_runtime(128, 1)
 	var seam_height := float(_terrain.call(&"get_height_by_pixel", 128, 64))
 	if not is_equal_approx(seam_height, 128.0 * 0.0625 + 64.0 * 0.03125):

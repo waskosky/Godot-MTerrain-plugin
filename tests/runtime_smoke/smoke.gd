@@ -162,6 +162,8 @@ func _run() -> void:
 					failures.append(collision_error)
 				else:
 					var release_error := _verify_release_and_eviction(terrain)
+					if release_error.is_empty():
+						release_error = await _verify_queued_residency_and_focus(terrain)
 					if not release_error.is_empty():
 						failures.append(release_error)
 					else:
@@ -183,7 +185,7 @@ func _run() -> void:
 			"MTERRAIN_RUNTIME_SMOKE_OK initialized_tile_samples=4489 ",
 			"rejected_non_finite=1 bounded_scheduler=1 bounded_collision=1 ",
 			"rejected_border=1 lod_transitions=1 recreate=1 phase_timings=1 ",
-			"scheduler_visual=1 ",
+			"scheduler_visual=1 reserved_tiles=1 refocus_refresh=1 ",
 			"profile=%s" % expected_profile,
 		)
 		quit(0)
@@ -808,8 +810,22 @@ func _verify_release_and_eviction(terrain: Node3D) -> String:
 	if "teleport-a" in resident_keys or "teleport-b" not in resident_keys \
 	or "teleport-c" not in resident_keys:
 		return "teleport traversal evicted a non-LRU tile"
-	terrain.call(&"release_runtime_tile", "teleport-b", 1)
-	terrain.call(&"release_runtime_tile", "teleport-c", 1)
+	# The oldest resident has an update in flight. Evicting its predecessor
+	# would not free a slot for another key.
+	for request in [["teleport-b", 2, 148], ["teleport-d", 1, 20]]:
+		var update: Dictionary = terrain.call(
+			&"queue_height_tile", request[0], request[1], 0, request[2], 20, 1, 1,
+			PackedFloat32Array([4.0]), false,
+		)
+		if not update.ok:
+			return "a mixed burst failed to reserve two distinct install slots"
+	state = terrain.call(&"get_runtime_state")
+	if state.resident_tile_count != 1 or state.resident[0].work_key != "teleport-b":
+		return "eviction discarded a predecessor that still owned an install slot"
+	if _drain_runtime(terrain, 128, 1) < 1 or terrain.call(&"get_runtime_state").resident_tile_count != 2:
+		return "mixed revisions exceeded the configured tile cap"
+	terrain.call(&"release_runtime_tile", "teleport-b", 2)
+	terrain.call(&"release_runtime_tile", "teleport-d", 1)
 	_drain_runtime(terrain, 128, 1)
 	state = terrain.call(&"get_runtime_state")
 	if int(state.loaded_region_count) != 0:
@@ -818,6 +834,90 @@ func _verify_release_and_eviction(terrain: Node3D) -> String:
 	or int(state.metrics.phase_timings.eviction.invocations) < 1:
 		return "runtime eviction timing was not recorded"
 	return ""
+
+
+func _verify_queued_residency_and_focus(terrain: Node3D) -> String:
+	var limits: Dictionary = terrain.call(&"configure_runtime_limits", {
+		"max_resident_tiles": 1,
+		"max_collision_regions": 1,
+	})
+	if not limits.ok:
+		return "could not establish a single reserved tile slot"
+	var heights := PackedFloat32Array()
+	heights.resize(17 * 17)
+	heights.fill(2.0)
+	for revision in [1, 2]:
+		var accepted: Dictionary = terrain.call(
+			&"queue_height_tile", "plateau", revision, 10, 32, 32, 17, 17, heights, false,
+		)
+		if not accepted.ok:
+			return "a new revision of the same key consumed a second slot"
+	for x in [8, 24, 56]:
+		var rejected: Dictionary = terrain.call(
+			&"queue_height_tile", "burst-%d" % x, 1, 10, x, 15, 1, 1,
+			PackedFloat32Array([1.0]), false,
+		)
+		if rejected.get("code") != "residency_budget_exceeded":
+			return "a burst reserved more distinct keys than the tile limit"
+	if _drain_runtime(terrain, 128, 1) < 1:
+		return "failed to drain a bounded tile burst"
+	var state: Dictionary = terrain.call(&"get_runtime_state")
+	if state.resident_tile_count != 1 or state.resident[0].work_key != "plateau" \
+	or state.resident[0].revision != 2:
+		return "rejected work changed the reserved or installed tile"
+
+	# No body may be created from uncommitted samples, even while cancelling.
+	heights.fill(9.0)
+	var queued: Dictionary = terrain.call(
+		&"queue_height_tile", "plateau", 3, 10, 32, 32, 17, 17, heights, false,
+	)
+	if not queued.ok:
+		return "could not stage a partial edit of a resident tile"
+	for step_index in 32:
+		var step: Dictionary = terrain.call(&"step_runtime_work", 128, 1)
+		if not step.ok:
+			return "could not advance the partial write"
+		state = terrain.call(&"get_runtime_state")
+		if not state.pending.is_empty() and state.pending[0].write_cursor > 72:
+			break
+	if state.pending.is_empty() or state.pending[0].write_cursor <= 72 \
+	or state.pending[0].write_cursor >= heights.size():
+		return "failed to reach the middle of the height write"
+	terrain.call(&"request_runtime_collision_focus", 36, 36, 0, 1, 5)
+	terrain.call(&"cancel_runtime_work", "plateau", 3)
+	if _drain_runtime(terrain, 128, 1) < 1 or not await _ray_matches_plateau(terrain, 2.0):
+		return "collision observed a partial edit during rollback"
+
+	queued = terrain.call(&"queue_height_tile", "plateau", 4, 10, 32, 32, 17, 17, heights, false)
+	if not queued.ok:
+		return "could not queue a committed edit under an active shape"
+	for step_index in 32:
+		var step: Dictionary = terrain.call(&"step_runtime_work", 128, 1)
+		if not step.completed.is_empty():
+			break
+	for focus in [[37, 1, 6], [37, 0, 7], [36, 1, 8]]:
+		var moved: Dictionary = terrain.call(
+			&"request_runtime_collision_focus", focus[0], 36, 0, focus[1], focus[2],
+		)
+		state = terrain.call(&"get_runtime_state")
+		if not moved.ok or moved.pending_operations != 1 or state.collision.ready \
+		or (focus[1] > 0 and state.collision.regions[0].ready):
+			return "focus replacement reported a stale shape ready or lost its operation"
+	if _drain_runtime(terrain, 128, 1) < 1 or not await _ray_matches_plateau(terrain, 9.0):
+		return "replacement focus kept the old collision surface"
+	terrain.call(&"request_runtime_collision_focus", 36, 36, 0, 0, 9)
+	terrain.call(&"release_runtime_tile", "plateau", 4)
+	if _drain_runtime(terrain, 128, 1) < 1 or terrain.call(&"get_runtime_state").loaded_region_count:
+		return "refocus fixture left a region resident"
+	return ""
+
+
+func _ray_matches_plateau(terrain: Node3D, height: float) -> bool:
+	await physics_frame
+	await physics_frame
+	var query := PhysicsRayQueryParameters3D.create(Vector3(36, 200, 36), Vector3(36, -200, 36))
+	var hit := terrain.get_world_3d().direct_space_state.intersect_ray(query)
+	return not hit.is_empty() and is_equal_approx(hit.position.y, height)
 
 
 func _verify_lod_transitions(terrain: Node3D, camera: Camera3D) -> String:

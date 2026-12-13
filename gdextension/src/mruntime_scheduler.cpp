@@ -417,10 +417,11 @@ int32_t MRuntimeScheduler::choose_pending() const {
     return best;
 }
 
-int32_t MRuntimeScheduler::choose_oldest_resident(const String& p_excluded_key) const {
+int32_t MRuntimeScheduler::choose_oldest_resident() const {
     int32_t oldest = -1;
     for(int32_t index=0; index < resident.size(); index++){
-        if(resident[index].key == p_excluded_key){
+        const int32_t work_index = find_pending(resident[index].key);
+        if(work_index >= 0 && pending[work_index].reserves_tile()){
             continue;
         }
         if(oldest < 0 || resident[index].last_touch < resident[oldest].last_touch ||
@@ -680,12 +681,34 @@ Dictionary MRuntimeScheduler::queue_height_tile(
         pending[pending_index].phase < WORK_WRITE_HEIGHTS;
     const int32_t excluded_pending_index = replaces_prewrite ? pending_index : -1;
     Vector<int32_t> non_evictable_regions = work.region_ids;
-    if(resident_index >= 0){
-        for(int32_t region_id : resident[resident_index].region_ids){
+    // Each live key needs one eventual slot, including a staged successor
+    // during rollback. Keep a resident predecessor until its update installs.
+    // Reject impossible bursts before coalescing work or evicting any tile.
+    int32_t reserved_tiles = 1;
+    int32_t new_tiles = 0;
+    auto reserve_slot = [&](int32_t p_index) {
+        if(p_index < 0){
+            new_tiles++;
+            return;
+        }
+        for(int32_t region_id : resident[p_index].region_ids){
             if(non_evictable_regions.find(region_id) < 0){
                 non_evictable_regions.push_back(region_id);
             }
         }
+    };
+    reserve_slot(resident_index);
+    for(const TileWork& other : pending){
+        if(other.key != p_work_key && other.reserves_tile()){
+            reserved_tiles++;
+            reserve_slot(find_resident(other.key));
+        }
+    }
+    if(reserved_tiles > max_resident_tiles){
+        return fail(
+            "residency_budget_exceeded",
+            "Pending tiles and this tile exceed the resident-tile ceiling"
+        );
     }
     if(nonresident_owned_region_count_with(
         non_evictable_regions,
@@ -744,9 +767,9 @@ Dictionary MRuntimeScheduler::queue_height_tile(
         }
     }
 
-    while((resident.size() >= max_resident_tiles && resident_index < 0) ||
+    while(resident.size()+new_tiles > max_resident_tiles ||
         runtime_owned_region_count_with(work.region_ids) > max_resident_regions){
-        const int32_t eviction_index = choose_oldest_resident(p_work_key);
+        const int32_t eviction_index = choose_oldest_resident();
         if(eviction_index < 0){
             return fail("residency_budget_exceeded", "No resident tile can be evicted for this request");
         }
@@ -834,50 +857,49 @@ void MRuntimeScheduler::queue_collision_refresh(
     // the bounded collision set. An explicit focus remains the residency owner
     // (including an intentional empty set) and tile updates only refresh its
     // intersecting regions.
-    if(!collision_focus_explicit && p_admit_if_unfocused){
+    const bool move_focus = !collision_focus_explicit && p_admit_if_unfocused;
+    if(move_focus){
         collision_revision = MAX((int64_t)0, collision_revision+1);
         desired_collision_regions = p_region_ids;
-        collision_operations.clear();
         collision_error.clear();
-        for(int32_t region_id : active_collision_regions){
-            if(grid->runtime_region_has_collision(region_id) &&
-                desired_collision_regions.find(region_id) < 0){
-                RegionOperation disable;
-                disable.region_id = region_id;
-                disable.revision = collision_revision;
-                disable.enable = false;
-                collision_operations.push_back(disable);
+    }
+    bool rebuild = move_focus;
+    for(int32_t region_id : p_region_ids){
+        // The shape belongs to the committed heights, not a particular focus
+        // revision. Remember edits even if a queued removal is later cancelled.
+        if(grid->runtime_region_has_collision(region_id)){
+            if(dirty_collision_regions.find(region_id) < 0){
+                dirty_collision_regions.push_back(region_id);
             }
+            rebuild = rebuild || collision_region_desired(region_id);
         }
-        for(int32_t region_id : desired_collision_regions){
+    }
+    if(rebuild){
+        rebuild_collision_operations();
+    }
+}
+
+void MRuntimeScheduler::rebuild_collision_operations() {
+    collision_operations.clear();
+    for(int32_t region_id : active_collision_regions){
+        if(!collision_region_desired(region_id)){
+            RegionOperation disable;
+            disable.region_id = region_id;
+            disable.revision = collision_revision;
+            disable.enable = false;
+            collision_operations.push_back(disable);
+        }
+    }
+    for(int32_t region_id : desired_collision_regions){
+        const bool present = grid->runtime_region_has_collision(region_id);
+        if(!present || dirty_collision_regions.find(region_id) >= 0){
             RegionOperation enable;
             enable.region_id = region_id;
             enable.revision = collision_revision;
             enable.enable = true;
-            enable.refresh = grid->runtime_region_has_collision(region_id);
+            enable.refresh = present;
             collision_operations.push_back(enable);
         }
-        return;
-    }
-    for(int32_t region_id : p_region_ids){
-        if(!collision_region_desired(region_id)){
-            continue;
-        }
-        if(!p_admit_if_unfocused &&
-            !grid->runtime_region_has_collision(region_id)){
-            continue;
-        }
-        for(int32_t index=collision_operations.size()-1; index >= 0; index--){
-            if(collision_operations[index].region_id == region_id){
-                collision_operations.remove_at(index);
-            }
-        }
-        RegionOperation operation;
-        operation.region_id = region_id;
-        operation.revision = collision_revision;
-        operation.enable = true;
-        operation.refresh = grid->runtime_region_has_collision(region_id);
-        collision_operations.push_back(operation);
     }
 }
 
@@ -891,6 +913,8 @@ bool MRuntimeScheduler::process_one_eviction() {
         return true;
     }
     if(grid->runtime_unload_region(region_id)){
+        active_collision_regions.erase(region_id);
+        dirty_collision_regions.erase(region_id);
         region_unload_count++;
     }
     return true;
@@ -901,6 +925,15 @@ bool MRuntimeScheduler::process_one_collision_operation() {
         return false;
     }
     const RegionOperation operation = collision_operations[0];
+    if(operation.enable && operation.revision == collision_revision){
+        for(const TileWork& work : pending){
+            if(work.write_cursor > 0 && work.region_ids.find(operation.region_id) >= 0){
+                // Creating a body from a half-written tile would outlive a
+                // rollback. Leave the region budget for commit or rollback.
+                return false;
+            }
+        }
+    }
     collision_operations.remove_at(0);
     if(operation.revision != collision_revision){
         return true;
@@ -934,6 +967,7 @@ bool MRuntimeScheduler::process_one_collision_operation() {
         }
     }
     if(grid->runtime_set_region_collision(operation.region_id, operation.enable, operation.refresh)){
+        dirty_collision_regions.erase(operation.region_id);
         collision_apply_count++;
         const int32_t active_index = active_collision_regions.find(operation.region_id);
         if(operation.enable && active_index < 0){
@@ -1039,7 +1073,9 @@ Dictionary MRuntimeScheduler::step(int32_t p_max_sample_ops, int32_t p_max_regio
             phase_longest_usec[TIMING_COLLISION],
             phase_invocation_count[TIMING_COLLISION]
         );
-        process_one_collision_operation();
+        if(!process_one_collision_operation()){
+            break;
+        }
         remaining_regions--;
     }
 
@@ -1574,26 +1610,8 @@ Dictionary MRuntimeScheduler::request_collision_focus(
     collision_revision = p_revision;
     collision_focus_explicit = true;
     desired_collision_regions = desired;
-    collision_operations.clear();
     collision_error.clear();
-    for(int32_t region_id : active_collision_regions){
-        if(grid->runtime_region_has_collision(region_id) && desired.find(region_id) < 0){
-            RegionOperation operation;
-            operation.region_id = region_id;
-            operation.revision = collision_revision;
-            operation.enable = false;
-            collision_operations.push_back(operation);
-        }
-    }
-    for(int32_t region_id : desired){
-        if(!grid->runtime_region_has_collision(region_id)){
-            RegionOperation operation;
-            operation.region_id = region_id;
-            operation.revision = collision_revision;
-            operation.enable = true;
-            collision_operations.push_back(operation);
-        }
-    }
+    rebuild_collision_operations();
     Dictionary result;
     result["ok"] = true;
     result["code"] = "ok";
@@ -1675,6 +1693,7 @@ Dictionary MRuntimeScheduler::snapshot() const {
     for(int32_t region_id : desired_collision_regions){
         collision_regions.push_back(region_id);
         const bool region_ready = grid != nullptr &&
+            dirty_collision_regions.find(region_id) < 0 &&
             grid->runtime_region_has_collision(region_id);
         Dictionary region_entry;
         region_entry["region_id"] = region_id;
@@ -1789,6 +1808,7 @@ void MRuntimeScheduler::reset() {
     collision_operations.clear();
     desired_collision_regions.clear();
     active_collision_regions.clear();
+    dirty_collision_regions.clear();
     completed_results.clear();
     sequence = 0;
     compatibility_revision = 0;

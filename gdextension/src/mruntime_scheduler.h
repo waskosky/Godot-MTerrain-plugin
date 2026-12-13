@@ -115,6 +115,8 @@ private:
         bool cancelled = false;
         bool superseded = false;
         std::shared_ptr<TileWork> replacement;
+
+        bool reserves_tile() const { return !cancelled || replacement != nullptr; }
     };
 
     struct ResidentTile {
@@ -142,6 +144,7 @@ private:
     Vector<RegionOperation> collision_operations;
     Vector<int32_t> desired_collision_regions;
     Vector<int32_t> active_collision_regions;
+    Vector<int32_t> dirty_collision_regions;
     Vector<Dictionary> completed_results;
 
     int32_t max_pending_work = 32;
@@ -186,7 +189,7 @@ private:
     int32_t find_pending(const String& p_key) const;
     int32_t find_resident(const String& p_key) const;
     int32_t choose_pending() const;
-    int32_t choose_oldest_resident(const String& p_excluded_key) const;
+    int32_t choose_oldest_resident() const;
     int32_t runtime_owned_region_count_with(const Vector<int32_t>& p_candidate) const;
     int32_t nonresident_owned_region_count_with(
         const Vector<int32_t>& p_candidate,
@@ -208,6 +211,7 @@ private:
         const Vector<int32_t>& p_region_ids,
         bool p_admit_if_unfocused
     );
+    void rebuild_collision_operations();
     bool process_one_eviction();
     bool process_one_collision_operation();
     String phase_name(WorkPhase p_phase) const;
