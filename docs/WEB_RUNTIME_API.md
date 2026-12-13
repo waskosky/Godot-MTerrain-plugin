@@ -159,6 +159,14 @@ queue order. Keys are stable tile ownership identifiers:
   successor runs. Further revisions replace only that successor and retain a
   `coalesced` receipt for each displaced revision.
 
+Each live key reserves one slot in `max_resident_tiles` before admission.
+Queued updates share the slot of their resident predecessor. A cancelled key
+with a staged successor still reserves a slot until the successor is gone.
+Eviction selects the least recently used unreserved resident. A request
+that cannot fit even after eviction fails with `residency_budget_exceeded`
+before changing the queue or residency. Drain work or release a key before
+retrying it.
+
 If `update_collision=true`, every affected region must also fit
 `max_collision_regions`. With no explicit focus, the tile establishes a bounded
 collision desired set, preserving the compatibility meaning of that flag.
@@ -210,6 +218,11 @@ silently repopulate it. Continue stepping until `state.collision.ready` is true.
 Any later terrain edit intersecting an already-active collision region queues a
 refresh even when that edit sets `update_collision=false`; that flag controls new
 automatic admission, not permission to leave an existing shape stale.
+Per-region readiness stays false for a dirty shape until refresh. Replacing
+the focus, even after requesting removal, preserves that obligation while
+the old shape exists. A shape creation or refresh that intersects partially
+written samples waits for commit or rollback without consuming its region
+operation budget.
 If region loading or shape creation fails, readiness remains false and
 `state.collision.error` supplies the bounded failure receipt; a newer focus
 revision clears that error and retries.

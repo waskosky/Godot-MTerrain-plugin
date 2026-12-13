@@ -31,6 +31,17 @@
 - Secondary target: explicitly hosted threaded Web diagnostics
 - Native target: preserve existing editor and runtime capabilities
 
+### Tile reservations and collision freshness, 2026-12-12
+
+API v2 reserves the final tile slot at queue admission. Pending revisions and
+their resident predecessor count as one key. A burst that exceeds available
+slots fails atomically. Collision refresh belongs to the committed shape
+across focus revisions. Creation and refresh wait for overlapping edits to
+commit or roll back. The native fixture checks single-slot bursts, physical
+ray heights after cancellation, and refocusing before a refresh. The exported
+seam fixture now refocuses between upload and collision application. These
+correctness checks leave hardware and moving-residency gates separate.
+
 ### Fixed-scale texture publication, 2026-11-23
 
 An immediate upload consumes the image's dirty data at its current LOD.
