@@ -1446,7 +1446,7 @@ Dictionary MRuntimeScheduler::cancel(const String& p_work_key, int64_t p_revisio
     return result;
 }
 
-Dictionary MRuntimeScheduler::release_tile(const String& p_work_key, int64_t p_revision) {
+Dictionary MRuntimeScheduler::release_tile(String p_work_key, int64_t p_revision) {
     bool matched = false;
     bool pending_release = false;
     bool resident_release = false;

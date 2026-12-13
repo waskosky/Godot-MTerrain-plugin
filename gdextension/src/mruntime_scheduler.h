@@ -33,7 +33,8 @@ public:
     );
     Dictionary step(int32_t p_max_sample_ops, int32_t p_max_region_ops);
     Dictionary cancel(const String& p_work_key, int64_t p_revision);
-    Dictionary release_tile(const String& p_work_key, int64_t p_revision);
+    // Bounds lookups can pass a resident's own key. Keep it alive across removal.
+    Dictionary release_tile(String p_work_key, int64_t p_revision);
     Dictionary release_height_tile(
         int32_t p_start_x,
         int32_t p_start_y,

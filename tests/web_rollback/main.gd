@@ -261,8 +261,11 @@ func _verify_eviction_and_release() -> String:
 	or int(state.loaded_region_count) > 2 \
 	or int(state.metrics.evicted_tiles) < 1:
 		return "rollback traversal did not enforce deterministic eviction"
-	for record in state.resident:
-		_terrain.call(&"release_runtime_tile", record.work_key, record.revision)
+	for record: Dictionary in state.resident:
+		var origin: Vector2i = record.pixel_origin
+		var removed: Dictionary = _terrain.call(&"release_height_tile", origin.x, origin.y, 1, 1)
+		if not removed.ok or removed.status != "release_queued" or removed.work_key != record.work_key:
+			return "coordinate release lost the original resident key"
 	if _drain_runtime(128, 1) < 1:
 		return "rollback eviction fixture did not drain"
 	state = _terrain.call(&"get_runtime_state")

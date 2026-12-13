@@ -31,6 +31,15 @@
 - Secondary target: explicitly hosted threaded Web diagnostics
 - Native target: preserve existing editor and runtime capabilities
 
+### Release identity, 2026-12-13
+
+API v2 retains the selected work key across removal. A coordinate lookup can
+borrow a key from the very slot that eviction erases or overwrites. Native
+and exported rollback fixtures check the returned identity for the first
+and last of two residents and drain the eviction queue. Native coverage also
+checks pending work, a staged replacement at different bounds and repeated
+release. These checks use the existing bounded API and residency limits.
+
 ### Tile reservations and collision freshness, 2026-12-12
 
 API v2 reserves the final tile slot at queue admission. Pending revisions and

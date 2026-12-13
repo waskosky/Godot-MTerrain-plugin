@@ -824,12 +824,46 @@ func _verify_release_and_eviction(terrain: Node3D) -> String:
 		return "eviction discarded a predecessor that still owned an install slot"
 	if _drain_runtime(terrain, 128, 1) < 1 or terrain.call(&"get_runtime_state").resident_tile_count != 2:
 		return "mixed revisions exceeded the configured tile cap"
-	terrain.call(&"release_runtime_tile", "teleport-b", 2)
-	terrain.call(&"release_runtime_tile", "teleport-d", 1)
+	# Releasing by bounds must return the original key when the next entry
+	# moves into its slot, and also when the last entry is removed.
+	state = terrain.call(&"get_runtime_state")
+	for record: Dictionary in state.resident:
+		var origin: Vector2i = record.pixel_origin
+		var removed: Dictionary = terrain.call(&"release_height_tile", origin.x, origin.y, 1, 1)
+		if not removed.ok or removed.status != "release_queued" or removed.work_key != record.work_key:
+			return "coordinate release did not return the selected resident key"
+		var repeated: Dictionary = terrain.call(&"release_height_tile", origin.x, origin.y, 1, 1)
+		if not repeated.ok or repeated.status != "already_released":
+			return "a repeated coordinate release changed another tile"
 	_drain_runtime(terrain, 128, 1)
 	state = terrain.call(&"get_runtime_state")
 	if int(state.loaded_region_count) != 0:
 		return "teleport fixture did not release its region buffers"
+	for staged in [false, true]:
+		var samples := PackedFloat32Array([1.0])
+		var first: Dictionary = terrain.call(
+			&"queue_height_tile", "release-pending", 1, 0, 20, 20, 1, 1, samples, false,
+		)
+		if not first.ok:
+			return "could not queue the pending release fixture"
+		if staged:
+			terrain.call(&"cancel_runtime_work", "release-pending", 1)
+			var next: Dictionary = terrain.call(
+				&"queue_height_tile", "release-pending", 2, 0, 148, 20, 1, 1, samples, false,
+			)
+			if not next.ok or not terrain.call(&"get_runtime_state").pending[0].has("replacement"):
+				return "could not stage a replacement with different bounds"
+		var x := 148 if staged else 20
+		var removed: Dictionary = terrain.call(&"release_height_tile", x, 20, 1, 1)
+		if not removed.ok or removed.status != "pending_release" or removed.work_key != "release-pending":
+			return "coordinate release lost the pending key"
+		if _drain_runtime(terrain, 128, 1) < 1:
+			return "pending coordinate release did not drain"
+		state = terrain.call(&"get_runtime_state")
+		if not state.pending.is_empty() or not state.resident.is_empty() or state.loaded_region_count != 0:
+			return "released work installed or retained a region"
+		if terrain.call(&"release_height_tile", x, 20, 1, 1).status != "already_released":
+			return "drained work remained available for release"
 	if not state.metrics.phase_timings.has("eviction") \
 	or int(state.metrics.phase_timings.eviction.invocations) < 1:
 		return "runtime eviction timing was not recorded"
