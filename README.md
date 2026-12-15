@@ -238,3 +238,19 @@ page screenshot and a pixel-exact PNG reconstructed from the WebGL framebuffer,
 which avoids compositor screenshot limitations in some automated WebKit runs.
 Local automation and hosted virtual-display checks are not substitutes for the
 physical-device and representative-performance gates in the roadmap.
+
+For a physical Android smoke, connect one USB debugging test device
+with Chrome open. Use the same exported files. Set `ADB` to the platform
+tools executable if it is outside PATH.
+
+```sh
+python3 scripts/run_web_smoke.py --android-usb --export-dir build/web-smoke \
+  --evidence-dir build/evidence/android-core
+```
+
+For the extended fixture pass `--profile web_extended` and point to its
+export and a separate evidence directory. The runner opens a new Chrome
+tab and releases that tab and its temporary ADB mappings on exit. Screenshots
+and `web-smoke-android-usb.json` stay local. Review the page, framebuffer
+and extended fade sheet. This checks the real phone's viewport and renderer.
+Keep the desktop browser receipt out of this run.

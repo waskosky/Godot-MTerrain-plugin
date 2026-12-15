@@ -9,16 +9,16 @@ import functools
 import hashlib
 import http.server
 import json
+import os
 import platform
 import socketserver
 import subprocess
 import threading
 import time
+from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any
-
-from playwright.async_api import async_playwright
-
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -78,7 +78,18 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--browser-toolchain-receipt", type=Path)
     parser.add_argument("--template-receipt", type=Path)
-    return parser.parse_args()
+    parser.add_argument(
+        "--android-usb", action="store_true",
+        help="Run the smoke in one new tab in Chrome on a connected USB test phone",
+    )
+    args = parser.parse_args()
+    if args.android_usb:
+        if (args.browser != "chromium" or args.mode != "smoke"
+                or args.browser_toolchain_receipt):
+            parser.error("--android-usb requires Chromium smoke without a hosted browser receipt")
+        args.headed = True
+    args.evidence_name = "android-usb" if args.android_usb else args.browser
+    return args
 
 
 def load_receipt(
@@ -97,16 +108,133 @@ def load_receipt(
     return value
 
 
+def adb(*args: str) -> str:
+    return subprocess.check_output(
+        [os.environ.get("ADB", "adb"), "-d", *args], text=True, timeout=15
+    ).strip()
+
+
+async def open_page(playwright, args, port: int, stack: AsyncExitStack):
+    if not args.android_usb:
+        browser = await getattr(playwright, args.browser).launch(headless=not args.headed)
+        stack.push_async_callback(browser.close)
+        page = await browser.new_page(viewport={"width": 640, "height": 360})
+        return page, browser.version, None
+
+    # Keep the existing phone viewport and own just this tab and these mappings.
+    # A busy port belongs to another process. Never replace its mapping.
+    endpoint = f"tcp:{port}"
+    adb("reverse", "--no-rebind", endpoint, endpoint)
+    stack.callback(adb, "reverse", "--remove", endpoint)
+    forward = adb("forward", "tcp:0", "localabstract:chrome_devtools_remote")
+    if not forward.isdecimal() or not 0 < int(forward) <= 65535:
+        raise RuntimeError("ADB did not return a valid Chrome debugging port")
+    stack.callback(adb, "forward", "--remove", f"tcp:{forward}")
+    browser = await playwright.chromium.connect_over_cdp(
+        f"http://127.0.0.1:{forward}", timeout=20_000
+    )
+    if not browser.contexts:
+        raise RuntimeError("Open Chrome on the attached Android test device")
+    page = await browser.contexts[0].new_page()
+    stack.push_async_callback(page.close)
+    await page.bring_to_front()
+    return page, browser.version, {
+        "transport": "android_usb",
+        "android": adb("shell", "getprop", "ro.build.version.release"),
+        "model": adb("shell", "getprop", "ro.product.model"),
+    }
+
+
+FRAME_PROBE = """
+() => new Promise((resolve) => requestAnimationFrame(() => {
+    const canvas = document.querySelector("canvas");
+    const gl = canvas ? canvas.getContext("webgl2") : null;
+    if (!canvas || !gl || gl.isContextLost()) {
+        resolve({ok: false, reason: "webgl2_context_unavailable"});
+        return;
+    }
+    const width = gl.drawingBufferWidth;
+    const height = gl.drawingBufferHeight;
+    if (width <= 0 || height <= 0 || width * height > 4096 * 2160) {
+        resolve({ok: false, reason: "unsupported_capture_size", width, height});
+        return;
+    }
+    const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = debugInfo
+        ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
+        : gl.getParameter(gl.RENDERER);
+    const vendor = debugInfo
+        ? gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL)
+        : gl.getParameter(gl.VENDOR);
+    const pixels = new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    let channelMin = 255;
+    let channelMax = 0;
+    const buckets = new Set();
+    let terrainPixels = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+        const red = pixels[index];
+        const green = pixels[index + 1];
+        const blue = pixels[index + 2];
+        channelMin = Math.min(channelMin, red, green, blue);
+        channelMax = Math.max(channelMax, red, green, blue);
+        buckets.add((red >> 4) * 256 + (green >> 4) * 16 + (blue >> 4));
+    }
+    // Keep the 640x360 fixture's sample band proportional to the frame.
+    // The unscaled status panel occupies fixed rows 238..342 even on a
+    // tall display. Leave the same 18 px guard on both sides of the HUD.
+    const first = Math.floor(height * 16 / 360);
+    const last = Math.floor(height * 220 / 360);
+    const inset = Math.floor(width * 16 / 640);
+    for (let row = first; row < last; row++) {
+        if (row >= 220 && row < 360) continue;
+        const y = height - 1 - row; // WebGL reads from the bottom.
+        for (let x = inset; x < width - inset; x++) {
+            const offset = (y * width + x) * 4;
+            if (pixels[offset] > 12 || pixels[offset + 1] > 18
+                    || pixels[offset + 2] > 26) terrainPixels++;
+        }
+    }
+    const capture = document.createElement("canvas");
+    capture.width = width;
+    capture.height = height;
+    const captureContext = capture.getContext("2d");
+    const imageData = captureContext.createImageData(width, height);
+    const rowBytes = width * 4;
+    for (let y = 0; y < height; y += 1) {
+        const sourceStart = (height - 1 - y) * rowBytes;
+        imageData.data.set(
+            pixels.subarray(sourceStart, sourceStart + rowBytes),
+            y * rowBytes,
+        );
+    }
+    captureContext.putImageData(imageData, 0, 0);
+    resolve({
+        ok: gl.getError() === gl.NO_ERROR && !gl.isContextLost(),
+        width,
+        height,
+        channel_min: channelMin,
+        channel_max: channelMax,
+        color_bucket_count: buckets.size,
+        terrain_pixel_count: terrainPixels,
+        renderer,
+        vendor,
+        user_agent: navigator.userAgent,
+        frame_data_url: capture.toDataURL("image/png"),
+    });
+}))
+"""
+
+
 async def run_browser(args: argparse.Namespace, url: str) -> dict[str, object]:
+    from playwright.async_api import async_playwright
+
     console: list[dict[str, str]] = []
     page_errors: list[str] = []
     request_failures: list[str] = []
     http_errors: list[str] = []
-    async with async_playwright() as playwright:
-        browser_type = getattr(playwright, args.browser)
-        browser = await browser_type.launch(headless=not args.headed)
-        browser_version = browser.version
-        page = await browser.new_page(viewport={"width": 640, "height": 360})
+    async with async_playwright() as playwright, AsyncExitStack() as stack:
+        page, browser_version, device = await open_page(playwright, args, urlsplit(url).port, stack)
         page.on(
             "console",
             lambda message: console.append(
@@ -174,82 +302,13 @@ async def run_browser(args: argparse.Namespace, url: str) -> dict[str, object]:
         canvas = page.locator("canvas")
         await canvas.wait_for(state="visible", timeout=int(args.timeout * 1000))
         box = await canvas.bounding_box()
-        frame_probe = await page.evaluate(
-            """
-            () => new Promise((resolve) => requestAnimationFrame(() => {
-                const canvas = document.querySelector("canvas");
-                const gl = canvas ? canvas.getContext("webgl2") : null;
-                if (!canvas || !gl) {
-                    resolve({ok: false, reason: "webgl2_context_unavailable"});
-                    return;
-                }
-                const width = canvas.width;
-                const height = canvas.height;
-                const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
-                const renderer = debugInfo
-                    ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
-                    : gl.getParameter(gl.RENDERER);
-                const vendor = debugInfo
-                    ? gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL)
-                    : gl.getParameter(gl.VENDOR);
-                const pixels = new Uint8Array(width * height * 4);
-                gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-                let channelMin = 255;
-                let channelMax = 0;
-                const buckets = new Set();
-                let terrainPixels = 0;
-                for (let index = 0; index < pixels.length; index += 4) {
-                    const red = pixels[index];
-                    const green = pixels[index + 1];
-                    const blue = pixels[index + 2];
-                    channelMin = Math.min(channelMin, red, green, blue);
-                    channelMax = Math.max(channelMax, red, green, blue);
-                    buckets.add(`${red >> 4},${green >> 4},${blue >> 4}`);
-                }
-                // The status panel starts at screen y=238. Require geometry
-                // above it; text alone must never make the terrain gate green.
-                for (let y = height - 220; y < height - 16; y++) {
-                    for (let x = 16; x < width - 16; x++) {
-                        const offset = (y * width + x) * 4;
-                        if (pixels[offset] > 12 || pixels[offset + 1] > 18
-                                || pixels[offset + 2] > 26) terrainPixels++;
-                    }
-                }
-                const capture = document.createElement("canvas");
-                capture.width = width;
-                capture.height = height;
-                const captureContext = capture.getContext("2d");
-                const imageData = captureContext.createImageData(width, height);
-                const rowBytes = width * 4;
-                for (let y = 0; y < height; y += 1) {
-                    const sourceStart = (height - 1 - y) * rowBytes;
-                    imageData.data.set(
-                        pixels.subarray(sourceStart, sourceStart + rowBytes),
-                        y * rowBytes,
-                    );
-                }
-                captureContext.putImageData(imageData, 0, 0);
-                resolve({
-                    ok: gl.getError() === gl.NO_ERROR,
-                    width,
-                    height,
-                    channel_min: channelMin,
-                    channel_max: channelMax,
-                    color_bucket_count: buckets.size,
-                    terrain_pixel_count: terrainPixels,
-                    renderer,
-                    vendor,
-                    user_agent: navigator.userAgent,
-                    frame_data_url: capture.toDataURL("image/png"),
-                });
-            }))
-            """
-        )
+        frame_probe = await asyncio.wait_for(page.evaluate(FRAME_PROBE), args.timeout)
+        viewport = await page.evaluate("() => ({width: innerWidth, height: innerHeight})")
         args.evidence_dir.mkdir(parents=True, exist_ok=True)
         frame_data_url = str(frame_probe.pop("frame_data_url", ""))
         frame_prefix = "data:image/png;base64,"
         framebuffer_capture = (
-            args.evidence_dir / f"web-smoke-{args.browser}-framebuffer.png"
+            args.evidence_dir / f"web-smoke-{args.evidence_name}-framebuffer.png"
         )
         framebuffer_capture_written = False
         if frame_data_url.startswith(frame_prefix):
@@ -259,7 +318,7 @@ async def run_browser(args: argparse.Namespace, url: str) -> dict[str, object]:
                 )
             )
             framebuffer_capture_written = True
-        screenshot = args.evidence_dir / f"web-smoke-{args.browser}.png"
+        screenshot = args.evidence_dir / f"web-smoke-{args.evidence_name}.png"
         await page.screenshot(path=str(screenshot))
         # Firefox can batch the console callback until the WebGL readback or
         # screenshot yields to its event loop. Re-sample after both operations
@@ -278,10 +337,9 @@ async def run_browser(args: argparse.Namespace, url: str) -> dict[str, object]:
         if isinstance(hlod_render_probe, dict):
             contact_png = hlod_render_probe.pop("contact_sheet_png", "")
             if isinstance(contact_png, str) and 0 < len(contact_png) <= 1048576:
-                contact_path = args.evidence_dir / f"{args.browser}-hlod-fade.png"
+                contact_path = args.evidence_dir / f"{args.evidence_name}-hlod-fade.png"
                 contact_path.write_bytes(base64.b64decode(contact_png, validate=True))
                 hlod_render_probe["contact_sheet"] = str(contact_path)
-        await browser.close()
 
     report: dict[str, object] = {
         "schema": "mterrain-web-smoke-v1",
@@ -304,7 +362,7 @@ async def run_browser(args: argparse.Namespace, url: str) -> dict[str, object]:
         "profile": args.profile,
         "browser_version": browser_version,
         "headless": not args.headed,
-        "viewport": {"width": 640, "height": 360},
+        "viewport": viewport,
         "url": url,
         "success_marker": marker,
         "canvas_box": box,
@@ -328,6 +386,8 @@ async def run_browser(args: argparse.Namespace, url: str) -> dict[str, object]:
         "browser_toolchain_receipt": args.browser_toolchain_receipt,
         "template_receipt": args.template_receipt,
     }
+    if device is not None:
+        report.update(device=device, performance_eligible=False)
     console_errors = [
         entry["text"] for entry in console if entry["type"] == "error"
     ]
@@ -452,7 +512,7 @@ def main() -> int:
             server.shutdown()
             thread.join()
     args.evidence_dir.mkdir(parents=True, exist_ok=True)
-    report_path = args.evidence_dir / f"web-{args.mode}-{args.browser}.json"
+    report_path = args.evidence_dir / f"web-{args.mode}-{args.evidence_name}.json"
     report_path.write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
