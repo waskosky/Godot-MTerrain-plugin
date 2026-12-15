@@ -23,7 +23,7 @@
 - MTerrain is a Godot terrain runtime and native authoring plugin. Web support
   must remain useful without assuming a particular game, backend, networking
   layer, content service, or persistence service.
-- The primary Web target is Godot 4.7 stable, wasm32, the Compatibility renderer,
+- The primary Web target is Godot 4.8 stable, wasm32, the Compatibility renderer,
   WebGL2, and a single-threaded GDExtension export template.
 - A threaded Web build is an optional diagnostic profile. It must never be the
   only way to render terrain in a browser.
@@ -101,7 +101,7 @@ gate before calling a milestone complete:
 2. Native host debug and release compilation with the pinned submodule.
 3. wasm32 single-thread debug and release compilation.
 4. GDExtension manifest and exported side-module verification.
-5. Godot 4.7 Compatibility project import and extension registration smoke.
+5. Godot 4.8 Compatibility project import and extension registration smoke.
 6. Headed browser smoke with a nonblank terrain frame and no console/WebGL error.
 7. Height-tile integrity, border, normal, collision, update, cancellation, and
    unload/reload tests.

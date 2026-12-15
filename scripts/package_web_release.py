@@ -163,6 +163,16 @@ def bundle_common_files(archive_root: str) -> dict[str, bytes]:
     return files
 
 
+def check_receipt_engine(receipt: dict[str, Any], target: dict[str, Any]) -> None:
+    """Compare against the candidate's own contract, including a rollback bundle."""
+    tools = receipt.get("toolchain", {})
+    godot = target.get("godot")
+    if not godot or tools.get("godot") != godot or tools.get("pins", {}).get(
+        "godot", {}
+    ).get("version") != godot:
+        raise SystemExit("Web receipt and runtime contract disagree on Godot")
+
+
 def validated_receipt(
     path: Path,
     *,
@@ -302,16 +312,7 @@ def package(version: str, output: Path) -> None:
             "mterrain_dirty": False,
             "godot_cpp_commit": godot_cpp_commit,
         },
-        "target": {
-            "godot": "4.7.stable.official.5b4e0cb0f",
-            "platform": "web",
-            "architecture": "wasm32",
-            "renderer": "Compatibility",
-            "web_api": "WebGL2",
-            "precision": "single",
-            "threads": False,
-            "dynamic_linking": True,
-        },
+        "target": runtime_contract["target"],
         "support_matrix": {
             "path": "docs/WEB_SUPPORT_MATRIX.md",
             "sha256": sha256_file(support_matrix),
@@ -389,6 +390,7 @@ def package(version: str, output: Path) -> None:
                 godot_cpp_commit=godot_cpp_commit,
                 expected_capabilities=expected_capabilities,
             )
+            check_receipt_engine(receipt, runtime_contract["target"])
             artifact_name = f"{archive_root}/mterrain/{artifact.name}"
             receipt_name = f"{archive_root}/receipts/{receipt_path.name}"
             files[artifact_name] = artifact.read_bytes()
@@ -526,6 +528,8 @@ def verify(output: Path) -> None:
             raise SystemExit("Unexpected runtime-contract schema")
         if runtime_contract.get("contract_version") != 1:
             raise SystemExit("Unexpected runtime-contract version")
+        if runtime_contract.get("target") != index["target"]:
+            raise SystemExit("Release-index runtime-contract target mismatch")
         if runtime_contract_index.get("schema") != runtime_contract["schema"]:
             raise SystemExit("Release-index runtime-contract schema mismatch")
         if runtime_contract_index.get("contract_version") != runtime_contract[
@@ -667,6 +671,8 @@ def verify(output: Path) -> None:
                 raise SystemExit(f"Receipt profile mismatch for {profile}/{target}")
             if receipt.get("target", {}).get("target") != target:
                 raise SystemExit(f"Receipt target mismatch for {profile}/{target}")
+            if runtime_contract is not None:
+                check_receipt_engine(receipt, runtime_contract["target"])
             receipt_source = receipt.get("source", {})
             index_source = index.get("source", {})
             if (

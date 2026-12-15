@@ -10,7 +10,7 @@ if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
 	exit 2
 fi
 if [[ -z "$GODOT_BIN" || ! -x "$GODOT_BIN" ]]; then
-	printf 'Set GODOT_BIN to the pinned Godot 4.7 editor executable.\n' >&2
+	printf 'Set GODOT_BIN to the pinned Godot 4.8 editor executable.\n' >&2
 	exit 1
 fi
 if [[ -z "$SCONS_BIN" || ! -x "$SCONS_BIN" ]]; then
@@ -41,7 +41,7 @@ build_profile() {
 	shift 3
 	"$SCONS_BIN" -C "$ROOT_DIR/gdextension" \
 		platform=linux arch=x86_64 target="$target" precision=single \
-		api_version=4.7 custom_api_file="$API_FILE" \
+		api_version=4.8 custom_api_file="$API_FILE" \
 		mterrain_profile="$profile" mterrain_output_dir="$output" \
 		-j"$JOBS" "$@"
 }

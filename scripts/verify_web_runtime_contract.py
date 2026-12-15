@@ -82,7 +82,7 @@ def verify() -> str:
     expected_target = {
         "architecture": "wasm32",
         "dynamic_linking": True,
-        "godot": "4.7.stable.official.5b4e0cb0f",
+        "godot": "4.8.stable.official.6b1d9928d",
         "platform": "web",
         "precision": "single",
         "renderer": "Compatibility",

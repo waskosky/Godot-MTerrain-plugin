@@ -57,7 +57,7 @@ void MNavigationRegion3D::_bind_methods(){
     
     ClassDB::bind_method(D_METHOD("save_nav_data"), &MNavigationRegion3D::save_nav_data);
     ADD_SIGNAL(MethodInfo("navigation_region_is_ready"));
-    ADD_SIGNAL(MethodInfo("update_navmesh"));
+    ADD_SIGNAL(MethodInfo("navmesh_updated"));
 
     ClassDB::bind_static_method("MNavigationRegion3D",D_METHOD("get_all_navigation_nodes"), &MNavigationRegion3D::get_all_navigation_nodes);
 }
@@ -343,7 +343,7 @@ void MNavigationRegion3D::_update_navmesh(Vector3 cam_pos){
 }
 
 void MNavigationRegion3D::_finish_update(Ref<NavigationMesh> nvm){
-    emit_signal("update_navmesh");
+    emit_signal("navmesh_updated");
     update_thread.wait();
     call_deferred("set_navigation_mesh",nvm);
     call_deferred("update_gizmos");

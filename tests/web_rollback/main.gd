@@ -28,7 +28,7 @@ func _ready() -> void:
 	if failure.is_empty():
 		failure = _verify_eviction_and_release()
 	if failure.is_empty():
-		status.text = "MTerrain whole-bundle rollback baseline\nGodot 4.7 · WebGL2 · no threads"
+		status.text = "MTerrain whole-bundle rollback baseline\nGodot 4.8 · WebGL2 · no threads"
 		print(
 			"MTERRAIN_WEB_ROLLBACK_OK initialized_tile_samples=4489 ",
 			"rejected_non_finite=1 bounded_scheduler=1 bounded_collision=1 ",

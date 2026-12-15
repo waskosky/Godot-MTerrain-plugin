@@ -22,11 +22,17 @@ every native runtime subsystem works in browsers.
 | Mesh HLOD | No | Yes | One to four supplied levels, hysteresis; optional bounded alpha fade for opaque base materials without albedo textures/vertex alpha/extra passes/opacity effects; arbitrary materials retain explicit immediate swaps |
 | Native editor/sculpt/import tools | No | No | Native-only authoring surface |
 
-Both profiles require Godot 4.7 stable, WebGL2, the Compatibility renderer, a
+Both profiles require Godot 4.8 stable, WebGL2, the Compatibility renderer, a
 single-precision wasm32 export, GDExtension dynamic linking, and `threads=no`.
 Requests outside the advertised capability dictionary must fail closed.
 
 ## Evidence status
+
+The Godot 4.8 candidate requires fresh evidence for both profiles. Keep the
+4.7 distribution and its matching template together for rollback. The table
+below records the previous 4.7 baseline only.
+
+### Godot 4.7 baseline
 
 | Environment | Core | Extended | What the result proves |
 |---|---:|---:|---|

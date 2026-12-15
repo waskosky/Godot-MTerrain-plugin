@@ -18,7 +18,7 @@ case "$EXPECTED_PROFILE" in
 		;;
 esac
 if [[ -z "$GODOT_BIN" || ! -x "$GODOT_BIN" ]]; then
-	printf 'Set GODOT_BIN to the pinned Godot 4.7 editor executable.\n' >&2
+	printf 'Set GODOT_BIN to the pinned Godot 4.8 editor executable.\n' >&2
 	exit 1
 fi
 
@@ -52,8 +52,8 @@ OUTPUT="$(MTERRAIN_EXPECTED_PROFILE="$EXPECTED_PROFILE" \
 	exit 1
 }
 printf '%s\n' "$OUTPUT"
-if [[ "$OUTPUT" != *"MTERRAIN_RUNTIME_SMOKE_OK"* ]]; then
-	printf 'MTerrain runtime smoke did not emit its success marker.\n' >&2
+if [[ "$OUTPUT" == *"ERROR:"* || "$OUTPUT" != *"MTERRAIN_RUNTIME_SMOKE_OK"* ]]; then
+	printf 'MTerrain runtime smoke reported errors or omitted its success marker.\n' >&2
 	exit 1
 fi
 PERSISTED_TERRAIN_FILE="$(find "$STAGE_DIR" -type f \( -name 'x*_y*.res' -o -name '.save_config.ini' \) -print -quit)"

@@ -1036,7 +1036,7 @@ void MCurveMesh::_on_curve_changed(){
             curve->disconnect("force_update_point",Callable(this,"_point_force_update"));
             curve->disconnect("force_update_connection",Callable(this,"_connection_force_update"));
             curve->disconnect("remove_connection",Callable(this,"_connection_remove"));
-            curve->disconnect("remove_point",Callable(this,"_point_remove"));
+            curve->disconnect("point_removed",Callable(this,"_point_remove"));
             curve->disconnect("swap_point_id",Callable(this,"_swap_point_id"));
             curve->disconnect("recreate",Callable(this,"recreate"));
             curve->remove_curve_user_id(curve_user_id);
@@ -1048,7 +1048,7 @@ void MCurveMesh::_on_curve_changed(){
             curve->connect("force_update_point",Callable(this,"_point_force_update"));
             curve->connect("force_update_connection",Callable(this,"_connection_force_update"));
             curve->connect("remove_connection",Callable(this,"_connection_remove"));
-            curve->connect("remove_point",Callable(this,"_point_remove"));
+            curve->connect("point_removed",Callable(this,"_point_remove"));
             curve->connect("swap_point_id",Callable(this,"_swap_point_id"));
             curve->connect("recreate",Callable(this,"recreate"));
         }

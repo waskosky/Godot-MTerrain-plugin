@@ -171,7 +171,7 @@ func _ready() -> void:
 		status.text = "MTerrain %s · bounded terrain and collision" % expected_profile
 		if extended:
 			status.text += "\nTiered grass · joined navigation · path collision · HLOD fade"
-		status.text += "\nGodot 4.7 · WebGL2 · wasm32 · no threads"
+		status.text += "\nGodot 4.8 · WebGL2 · wasm32 · no threads"
 		print(
 			"MTERRAIN_WEB_SMOKE_OK initialized_tile_samples=4489 rejected_non_finite=1 ",
 			"rejected_border=1 lod_transitions=1 recreate=1 phase_timings=1 ",

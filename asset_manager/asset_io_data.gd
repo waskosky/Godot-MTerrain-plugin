@@ -370,7 +370,7 @@ func set_correct_material(mmesh:MMesh, mesh_path):
 			if material_id < 0:
 				continue
 			var material_path = import_info["__materials"][material_id]["path"]
-			mmesh.surface_set_material(set_num,surface_index,material_path)
+			mmesh.set_surface_material_path(set_num, surface_index, material_path)
 
 # will return the information which is need to save with glb_path in import_info in AssetTable
 func get_glb_import_info():

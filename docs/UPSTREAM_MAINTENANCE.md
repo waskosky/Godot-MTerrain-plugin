@@ -12,7 +12,7 @@ history. The 2026-11-09 synchronization incorporates upstream through
 - `e1f24cb`: SCons registration shim;
 - `e981512`: CMake follow-up.
 
-The fork keeps the validated Godot 4.7 binding pin and explicit Web profiles.
+The fork keeps the Godot 4.8 binding pin and explicit Web profiles.
 Shared source selection prevents the native CMake frontend from accidentally
 linking authoring code into Web or dropping native subsystems. Full native
 debug/release CMake checks and a runtime debug embedding/link/load fixture run

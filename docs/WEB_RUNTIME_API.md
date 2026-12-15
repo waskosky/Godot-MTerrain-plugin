@@ -3,7 +3,7 @@
 - Status: experimental
 - Terrain bridge version: 2
 - Extended companion version: 1
-- Primary target: Godot 4.7 stable, wasm32, WebGL2 Compatibility, single precision,
+- Primary target: Godot 4.8 stable, wasm32, WebGL2 Compatibility, single precision,
   no threads
 
 This reference describes the bounded runtime contracts. It does not expose the
