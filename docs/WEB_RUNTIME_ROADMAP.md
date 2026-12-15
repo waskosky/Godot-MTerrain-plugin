@@ -31,6 +31,29 @@
 - Secondary target: explicitly hosted threaded Web diagnostics
 - Native target: preserve existing editor and runtime capabilities
 
+### Physical Chrome smoke, 2026-12-15
+
+Run the same exported smoke on an attached Android test phone with
+`--android-usb`. Keep the real Chrome viewport, the backing buffer size
+and the renderer alongside the device model and Android version. Keep
+desktop browser receipts and this supplemental check separate.
+
+The physical LG-H910 ran Chrome 132.0.6834.164 on Android 8 and Adreno 530.
+A fixed 220-row test saw only sky on its 1440 × 2072 buffer despite a
+visible tile. The probe now scales the sample band with the buffer, omits
+the fixed status panel and keeps the 640 × 360 reference sample unchanged.
+Offline controls reject a panel-only frame in portrait and landscape.
+The full framebuffer capture is bounded at 4096 × 2160 pixels in area.
+
+Both `5d09c7e3` debug profiles rendered with the 4.8 single-thread dynamic
+template used by the consuming app. These runs retained the patch set
+of that host. The Web modules matched the reviewed producer hashes. Each
+reported 4,489 samples, rejected the non-finite value and inconsistent
+border, exercised the scheduler, LOD and recreation and showed the terrain.
+The extended run also showed the mesh HLOD fade contact sheet. These
+functional checks leave calibrated frame and memory budgets, the complete
+physical-device matrix and the separate WebKit diagnostic open.
+
 ### Godot 4.8 migration, 2026-12-15
 
 Use the 4.8 stable editor, engine source `6b1d9928d`, matching API and
