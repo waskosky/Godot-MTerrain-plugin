@@ -83,7 +83,7 @@ removing an MTerrain subsystem or changing the shipped native class registry.
 
 ## Dynamic-link template and hosted browser reproduction
 
-The export template is built from the exact Godot 4.7 stable commit rather than
+The export template is built from the exact Godot 4.8 stable commit rather than
 coming from an unrecorded editor cache. On Ubuntu 24.04 with Python 3.12:
 
 ```sh
@@ -158,7 +158,7 @@ promotion lane.
 Extract exactly one profile. Copy its `mterrain/` directory and the three
 Compatibility material files under `addons/m_terrain/` into the same relative
 project paths. An extended consumer also copies
-`runtime/web_extended_runtime.gd`. Use a Godot 4.7 Web template with
+`runtime/web_extended_runtime.gd`. Use a Godot 4.8 Web template with
 GDExtension dynamic linking and no threads, then perform a clean import/export
 after changing profiles or versions.
 

@@ -38,7 +38,7 @@ if [[ "$TOOLS_ROOT" == "/" ]]; then
 fi
 mkdir -p "$TOOLS_ROOT/downloads"
 
-IFS=$'\t' read -r GODOT_VERSION GODOT_URL GODOT_SHA GODOT_NAME SCONS_VERSION SCONS_URL SCONS_SHA EMSDK_VERSION EMSDK_COMMIT EMSDK_REPOSITORY BROTLI_VERSION BROTLI_COMMIT BROTLI_REPOSITORY < <(
+IFS=$'\t' read -r GODOT_VERSION GODOT_URL GODOT_SHA GODOT_NAME SCONS_VERSION SCONS_URL SCONS_SHA EMSDK_VERSION EMSDK_COMMIT EMSDK_REPOSITORY BROTLI_VERSION BROTLI_COMMIT BROTLI_REPOSITORY ZSTD_VERSION ZSTD_URL ZSTD_SHA < <(
 	python3 - "$ROOT_DIR/tools/ci_toolchain.json" <<'PY'
 import json
 import sys
@@ -58,6 +58,9 @@ print(
     data["brotli"]["version"],
     data["brotli"]["commit"],
     data["brotli"]["repository"],
+    data["zstandard"]["version"],
+    data["zstandard"]["wheel_url"],
+    data["zstandard"]["wheel_sha256"],
     sep="\t",
 )
 PY
@@ -116,6 +119,16 @@ fi
 if [[ "$($SCONS_BIN --version | head -n 2 | tail -n 1)" != *"v$SCONS_VERSION"* ]]; then
 	printf 'SCons %s validation failed.\n' "$SCONS_VERSION" >&2
 	exit 1
+fi
+
+# Godot 4.8 compresses the interface dump during template generation.
+# The browser lane runs SCons in its own Python 3.12 environment.
+if [[ "$COMPONENTS" == "browser" ]]; then
+	ZSTD_WHEEL="$TOOLS_ROOT/downloads/${ZSTD_URL##*/}"
+	download_checked "$ZSTD_URL" "$ZSTD_SHA" "$ZSTD_WHEEL"
+	"$SCONS_VENV/bin/python" -m pip install \
+		--disable-pip-version-check --no-deps --no-index "$ZSTD_WHEEL"
+	"$SCONS_VENV/bin/python" -c 'import sys, zstandard; sys.exit(zstandard.__version__ != sys.argv[1])' "$ZSTD_VERSION"
 fi
 
 ENVIRONMENT_FILE="$TOOLS_ROOT/environment.sh"

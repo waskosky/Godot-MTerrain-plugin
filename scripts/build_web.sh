@@ -163,7 +163,7 @@ actual = (
     header["version_status"],
     header["precision"],
 )
-expected = (4, 7, 0, "stable", "single")
+expected = (4, 8, 0, "stable", "single")
 if actual != expected:
     raise SystemExit(f"GDExtension API mismatch: expected {expected!r}, got {actual!r}")
 PY
@@ -179,7 +179,7 @@ build_target() {
 		target="$target" \
 		precision=single \
 		threads=no \
-		api_version=4.7 \
+		api_version=4.8 \
 		mterrain_profile="$WEB_PROFILE" \
 		mterrain_output_dir="$OUTPUT_DIR" \
 		custom_api_file="$API_DIR/extension_api.json" \

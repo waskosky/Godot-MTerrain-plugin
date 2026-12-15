@@ -51,7 +51,7 @@ void MCurve::_bind_methods(){
     //// Mostly use for editor update when moving or removing a point
     ADD_SIGNAL(MethodInfo("force_update_point",PropertyInfo(Variant::INT,"point_id")));
     ADD_SIGNAL(MethodInfo("force_update_connection",PropertyInfo(Variant::INT,"conn_id")));
-    ADD_SIGNAL(MethodInfo("remove_point",PropertyInfo(Variant::INT,"point_id")));
+    ADD_SIGNAL(MethodInfo("point_removed",PropertyInfo(Variant::INT,"point_id")));
     ADD_SIGNAL(MethodInfo("remove_connection",PropertyInfo(Variant::INT,"conn_id")));
     ADD_SIGNAL(MethodInfo("swap_point_id",PropertyInfo(Variant::INT,"p_a"),PropertyInfo(Variant::INT,"p_b")));
     ADD_SIGNAL(MethodInfo("recreate"));
@@ -851,7 +851,7 @@ void MCurve::remove_point(const int32_t point_index){
         emit_signal("remove_connection",removed_conns[c]);
     }
     emit_signal("curve_updated");
-    emit_signal("remove_point",point_index);
+    emit_signal("point_removed",point_index);
 }
 
 void MCurve::remove_points(const PackedInt32Array &pids) {
@@ -2225,7 +2225,7 @@ void MCurve::_validate_points(const VSet<int32_t>& points){
         }
     }
     for(int i=0; i < removed_point.size(); i++){
-        emit_signal("remove_point",removed_point[i]);
+        emit_signal("point_removed",removed_point[i]);
     }
     for(int i=0; i < updated_point.size(); i++){
         emit_signal("force_update_point",updated_point[i]);

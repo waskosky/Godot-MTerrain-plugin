@@ -5,7 +5,7 @@ Web runtime work is governed by the standalone
 [Web Runtime Roadmap](docs/WEB_RUNTIME_ROADMAP.md); see the
 [Web Runtime API](docs/WEB_RUNTIME_API.md) for exact methods, limits, ownership,
 and failure semantics. The primary browser target is
-Godot 4.7, wasm32, the Compatibility renderer, WebGL2, and a single-threaded
+Godot 4.8, wasm32, the Compatibility renderer, WebGL2, and a single-threaded
 GDExtension build. Experimental runtime API v2 now provides bounded,
 cancellable, revision-safe height work, deterministic tile/region eviction,
 near-focus collision kept aligned across later edits, and constrained
@@ -42,6 +42,23 @@ runtime claim.
 
 ![Screenshot_20230707_104154](https://github.com/mohsenph69/Godot-MTerrain-plugin/assets/52196206/7e3eb7da-af57-4ae5-8f55-f9fc1c8b26f8)
 
+
+## Moving a native project to Godot 4.8
+
+Keep the previous plugin and engine together while updating scripts. Godot
+4.8 requires unique member names across methods, signals and inherited
+members. Existing native resources keep the same serialized properties.
+
+| 4.7 usage | 4.8 usage |
+|---|---|
+| Connect to the `MCurve.remove_point` signal | Connect to `point_removed(point_id)`. Calling `remove_point(id)` is unchanged. |
+| Connect to the `MNavigationRegion3D.update_navmesh` signal | Connect to `navmesh_updated()`. Calling `update_navmesh(cam_pos)` is unchanged. |
+| `MHlodCollisionSetting.set_name` and `get_name` for the setting | Use the existing `name` property or `set_setting_name` and `get_setting_name`. The inherited Resource name remains separate. |
+| `MMesh.surface_set_material(set_id, surface, path)` | Call `set_surface_material_path(set_id, surface, path)`. Godot owns the two-argument Mesh method. |
+
+`MMesh.get_surface_count()` and `get_aabb()` use the inherited Mesh
+methods and the existing native overrides. For Web projects update the
+whole export, including the matching template and side modules.
 
 ## Features
 * Terrain that uses an octree based LOD system for terrain sizes as big as 16km x 16km
@@ -104,7 +121,7 @@ selection and pinned bindings as SCons:
 
 ```sh
 cmake -S gdextension -B build/cmake/native \
-  -DGODOTCPP_TARGET=template_debug -DGODOTCPP_API_VERSION=4.7 \
+  -DGODOTCPP_TARGET=template_debug -DGODOTCPP_API_VERSION=4.8 \
   -DCMAKE_BUILD_TYPE=Debug -DMTERRAIN_PROFILE=full
 cmake --build build/cmake/native --parallel 4
 ```
@@ -131,7 +148,7 @@ On another host, install/activate the exact tools, then provide their
 executables without copying them into the repository:
 
 ```sh
-export GODOT_BIN=/path/to/Godot_4.7
+export GODOT_BIN=/path/to/Godot_4.8
 export SCONS_BIN=/path/to/scons-4.8.1
 export EMSDK_ENV=/path/to/emsdk/emsdk_env.sh
 export BROTLI_BIN=/path/to/brotli-1.2.0
@@ -147,7 +164,7 @@ Core debug/release wasm32 no-thread side modules are written under
 exact required WebAssembly features, and the extended companion hash when
 selected. The build fails if a no-thread artifact requests threads or shared
 memory. These directories are ignored build output. A project must use a Godot
-4.7 Web export template built with GDExtension support, dynamic linking, and
+4.8 Web export template built with GDExtension support, dynamic linking, and
 `threads=no`. `scripts/build_web_export_template.sh` builds that template from
 the pinned Godot source and emits a member-level receipt; browser and hardware
 evidence commands are documented in the release process.
@@ -186,7 +203,7 @@ sequentially:
 ```sh
 "$SCONS_BIN" -C gdextension \
   platform=macos arch=x86_64 target=template_debug precision=single threads=no \
-  api_version=4.7 mterrain_profile=web_core \
+  api_version=4.8 mterrain_profile=web_core \
   build_profile="$PWD/gdextension/web_core_build_profile.json"
 
 GODOT_BIN="$GODOT_BIN" ./scripts/run_native_core_smoke.sh \

@@ -5,14 +5,14 @@
     "architecture": "x86_64"
   },
   "godot": {
-    "version": "4.7.stable.official.5b4e0cb0f",
-    "asset_url": "https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_linux.x86_64.zip",
-    "asset_sha256": "0b1a6c54c2c619c12e169fe9241edda4b81080b519451cec2984bf0d2c6cb73c",
-    "executable": "Godot_v4.7-stable_linux.x86_64"
+    "version": "4.8.stable.official.6b1d9928d",
+    "asset_url": "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip",
+    "asset_sha256": "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893",
+    "executable": "Godot_v4.8-stable_linux.x86_64"
   },
   "godot_source": {
     "repository": "https://github.com/godotengine/godot.git",
-    "commit": "5b4e0cb0fd279832bbdd69fed5354d4e5ad26f88",
+    "commit": "6b1d9928daae3867beddb1110a99468b4b09cf34",
     "template": {
       "platform": "web",
       "target": "template_debug",
@@ -28,9 +28,14 @@
     "wheel_url": "https://files.pythonhosted.org/packages/b8/a7/823091100c88d7d992c8c608d82a88ed59e227d13f8ccb33ea7a96d43d51/SCons-4.8.1-py3-none-any.whl",
     "wheel_sha256": "a4c3b434330e2d7d975002fd6783284ba348bf394db94c8f83fdc5bf69cdb8d7"
   },
+  "zstandard": {
+    "version": "0.25.0",
+    "wheel_url": "https://files.pythonhosted.org/packages/53/60/7be26e610767316c028a2cbedb9a3beabdbe33e2182c373f71a1c0b88f36/zstandard-0.25.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+    "wheel_sha256": "5a56ba0db2d244117ed744dfa8f6f5b366e14148e00de44723413b2f3938a902"
+  },
   "emsdk": {
-    "version": "4.0.20",
-    "commit": "e4fe26ef59168ff44f4c23c466e497bf60b3411e",
+    "version": "6.0.12",
+    "commit": "35ff8a6d150541276abbc6bae512ca90bcfbe220",
     "repository": "https://github.com/emscripten-core/emsdk.git"
   },
   "brotli": {

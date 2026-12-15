@@ -26,10 +26,32 @@
   gate passed at `948a348b13a5f721ca5a671170cdfeac3d539d73` in run
   `33419761308`; representative hardware, calibration, physical-mobile, and
   actual rollback evidence remain open
-- Primary target: Godot 4.7 stable, wasm32, Compatibility renderer, WebGL2,
+- Primary target: Godot 4.8 stable, wasm32, Compatibility renderer, WebGL2,
   single-threaded GDExtension
 - Secondary target: explicitly hosted threaded Web diagnostics
 - Native target: preserve existing editor and runtime capabilities
+
+### Godot 4.8 migration, 2026-12-15
+
+Use the 4.8 stable editor, engine source `6b1d9928d`, matching API and
+`godot-cpp` revision `7d69bf214` together. The Web profiles and the
+single-threaded dynamic-link template move together to Emscripten 6.0.12.
+Binaryen is wasm-opt 133 at `93d6e9de7`. Template generation on Python
+3.12 uses a digest-pinned zstandard wheel. Packaging and verification
+compare each receipt's editor and binding pins to the release's own
+runtime target. This preserves independent verification of older bundles.
+Godot 4.8 enforces unique class member names. The full native profile
+uses distinct signal names, independent setting and resource names, Mesh
+virtuals and a dedicated material path setter. The [migration table](../README.md#moving-a-native-project-to-godot-48)
+covers affected scripts. Native smoke wrappers reject engine errors even
+if a test prints a success marker.
+
+The bridge remains API v2 and the extended companion remains API v1.
+
+Validate both profiles from a clean clone, including the full native class
+registry, template, exported smoke and eviction. Earlier 4.7 measurements
+remain historical. Keep the complete 4.7 generation at `c5b94e1` for
+rollback. Never mix its binary or receipts into a 4.8 distribution.
 
 ### Release identity, 2026-12-13
 
@@ -69,9 +91,8 @@ The registration-body/entry-shim split and native CMake frontend are retained.
 Both build frontends now consume one source-profile selector, preserving full
 native editor/runtime registration and the existing bounded Web closure.
 Generated manifests name the actual architecture and library while preserving
-universal fallbacks. The fork deliberately retains Godot 4.7 and `godot-cpp`
-`9c8aeff0f58ad030f3d1030e8262de1322cd0ccd`; upstream's 4.5 binding pin does not
-replace the validated Web tuple.
+universal fallbacks. That merge retained Godot 4.7 and `godot-cpp`
+`9c8aeff0f58ad030f3d1030e8262de1322cd0ccd`; the 4.8 migration above supersedes that pin.
 
 Native CMake supports `full` and `runtime`, plus static embedding without a
 duplicate entry shim. The shared selector supplies `MTERRAIN_EDITOR_ENABLED`
@@ -156,7 +177,7 @@ The implemented local release-candidate slice now includes:
   C++ closure excludes editor, octree-object, native grass, navigation, path,
   mesh-HLOD, and decal sources; the extended features are a separately packaged,
   data-first runtime companion rather than the native authoring implementations.
-- Godot 4.7 stable, its exact GDExtension API, `godot-cpp`, Emscripten, emsdk,
+- Godot 4.8 stable, its exact GDExtension API, `godot-cpp`, Emscripten, emsdk,
   Binaryen, SCons, and Brotli are pinned in `tools/web_toolchain.json` and
   `tools/web_extended_toolchain.json`.
 - Debug and release wasm32 no-thread manifest entries, a trimmed binding profile,
@@ -258,7 +279,7 @@ The implemented local release-candidate slice now includes:
   release-index digest. This avoids both a self-referential evidence/budget hash
   and an impossible rebuild-after-approval loop; the release verifier cannot
   accept the thresholds until that post-build receipt is supplied.
-- Godot 4.7's exact source commit and Playwright 1.62.0 wheel/browser inputs are
+- Godot 4.8's exact source commit and Playwright 1.62.0 wheel/browser inputs are
   pinned, including full Linux installation-tree digests rather than
   launcher-only hashes. Browser installation uses a fixed `0022` umask and
   removes group/other-write bits before hashing. The pinned immutable-tree

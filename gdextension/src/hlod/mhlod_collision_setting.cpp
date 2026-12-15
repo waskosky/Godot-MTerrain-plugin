@@ -2,9 +2,9 @@
 #include <godot_cpp/classes/physics_server3d.hpp>
 
 void MHlodCollisionSetting::_bind_methods(){
-    ClassDB::bind_method(D_METHOD("set_name","input"), &MHlodCollisionSetting::set_name);
-    ClassDB::bind_method(D_METHOD("get_name"), &MHlodCollisionSetting::get_name);
-    ADD_PROPERTY(PropertyInfo(Variant::STRING,"name"),"set_name","get_name");
+    ClassDB::bind_method(D_METHOD("set_setting_name","input"), &MHlodCollisionSetting::set_name);
+    ClassDB::bind_method(D_METHOD("get_setting_name"), &MHlodCollisionSetting::get_name);
+    ADD_PROPERTY(PropertyInfo(Variant::STRING,"name"),"set_setting_name","get_setting_name");
 
     ClassDB::bind_method(D_METHOD("set_physics_material","input"), &MHlodCollisionSetting::set_physics_material);
     ClassDB::bind_method(D_METHOD("get_physics_material"), &MHlodCollisionSetting::get_physics_material);

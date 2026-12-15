@@ -101,7 +101,7 @@ class WebSourceContractTests(unittest.TestCase):
             self.assertEqual(toolchain["schema"], "mterrain-web-toolchain-v1")
             self.assertEqual(
                 toolchain["godot"]["version"],
-                "4.7.stable.official.5b4e0cb0f",
+                "4.8.stable.official.6b1d9928d",
             )
             self.assertEqual(toolchain["platform"], "web")
             self.assertEqual(toolchain["architecture"], "wasm32")
@@ -112,9 +112,9 @@ class WebSourceContractTests(unittest.TestCase):
             self.assertEqual(toolchain["brotli_quality"], 11)
             self.assertEqual(
                 toolchain["binaryen_version"],
-                "wasm-opt version 124",
+                "wasm-opt version 133",
             )
-            self.assertEqual(toolchain["binaryen_commit"], "6d5fed324")
+            self.assertEqual(toolchain["binaryen_commit"], "93d6e9de7")
             self.assertEqual(
                 toolchain["binding_profile"],
                 "gdextension/web_core_build_profile.json",
@@ -164,6 +164,7 @@ class WebSourceContractTests(unittest.TestCase):
         for category, field in (
             ("godot", "asset_sha256"),
             ("scons", "wheel_sha256"),
+            ("zstandard", "wheel_sha256"),
         ):
             self.assertRegex(ci_toolchain[category][field], r"\A[0-9a-f]{64}\Z")
         self.assertEqual(
@@ -291,7 +292,7 @@ class WebSourceContractTests(unittest.TestCase):
         manifest = (ROOT / "gdextension" / "MTerrain.txt").read_text(
             encoding="utf-8"
         )
-        self.assertIn("compatibility_minimum = 4.7", manifest)
+        self.assertIn("compatibility_minimum = 4.8", manifest)
         self.assertIn("web.debug.wasm32", manifest)
         self.assertIn("web.release.wasm32", manifest)
         self.assertEqual(manifest.count(".wasm32.nothreads.wasm"), 2)
@@ -300,7 +301,7 @@ class WebSourceContractTests(unittest.TestCase):
         double_manifest = (
             ROOT / "gdextension" / "MTerrain_double.txt"
         ).read_text(encoding="utf-8")
-        self.assertIn("compatibility_minimum = 4.7", double_manifest)
+        self.assertIn("compatibility_minimum = 4.8", double_manifest)
         self.assertNotIn("web.", double_manifest)
 
     def test_runtime_height_tile_contract_is_versioned_and_bounded(self) -> None:
@@ -797,6 +798,21 @@ class WebSourceContractTests(unittest.TestCase):
             self.assertIn(f"edge == {name}", chunks)
             self.assertIn(f"return {name};", grid)
         self.assertNotIn("Error Can not find correct Edge", grid)
+
+    def test_release_rejects_mixed_engine_receipts_but_accepts_matching_rollback(self) -> None:
+        from scripts.package_web_release import check_receipt_engine
+
+        current = json.loads((ROOT / "runtime/web_runtime_contract.json").read_text())["target"]
+        prior = {"godot": "4.7.stable.official.5b4e0cb0f"}
+        for target, wrong in ((current, prior), (prior, current)):
+            receipt = {"toolchain": {"godot": target["godot"],
+                                     "pins": {"godot": {"version": target["godot"]}}}}
+            check_receipt_engine(receipt, target)
+            with self.assertRaisesRegex(SystemExit, "disagree on Godot"):
+                check_receipt_engine(receipt, wrong)
+            receipt["toolchain"]["pins"]["godot"]["version"] = wrong["godot"]
+            with self.assertRaisesRegex(SystemExit, "disagree on Godot"):
+                check_receipt_engine(receipt, target)
 
     def test_release_archives_are_normalized_and_deterministic(self) -> None:
         package_path = ROOT / "scripts" / "package_web_release.py"

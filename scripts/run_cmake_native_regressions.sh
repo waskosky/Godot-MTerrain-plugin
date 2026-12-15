@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GODOT_BIN="${GODOT_BIN:-${GODOT_CMD:-}}"
 if [[ -z "$GODOT_BIN" || ! -x "$GODOT_BIN" ]]; then
-	printf 'Set GODOT_BIN to the pinned Godot 4.7 editor.\n' >&2
+	printf 'Set GODOT_BIN to the pinned Godot 4.8 editor.\n' >&2
 	exit 1
 fi
 if [[ "${MTERRAIN_REQUIRE_CLEAN:-0}" == 1 && -n "$(git -C "$ROOT_DIR" status --porcelain --untracked-files=normal --ignore-submodules=dirty)" ]]; then
@@ -35,7 +35,7 @@ for target in template_debug template_release; do
 	output="$ROOT_DIR/build/mterrain/cmake-full-$target"
 	cmake -S "$ROOT_DIR/gdextension" -B "$build" \
 		-DCMAKE_BUILD_TYPE="$configuration" -DMTERRAIN_PROFILE=full \
-		-DGODOTCPP_TARGET="$target" -DGODOTCPP_API_VERSION=4.7 \
+		-DGODOTCPP_TARGET="$target" -DGODOTCPP_API_VERSION=4.8 \
 		-DGODOTCPP_ARCH="$arch" -DGODOTCPP_PRECISION=single \
 		-DGODOTCPP_THREADS=ON -DGODOTCPP_DEV_BUILD=OFF \
 		-DGODOTCPP_CUSTOM_API_FILE="$API_DIR/extension_api.json" \
@@ -53,7 +53,7 @@ done
 embedded="$ROOT_DIR/build/cmake/embedded-runtime"
 cmake -S "$ROOT_DIR/tests/cmake_embedding" -B "$embedded" \
 	-DCMAKE_BUILD_TYPE=Debug -DGODOTCPP_TARGET=template_debug \
-	-DGODOTCPP_API_VERSION=4.7 -DGODOTCPP_ARCH="$arch" \
+	-DGODOTCPP_API_VERSION=4.8 -DGODOTCPP_ARCH="$arch" \
 	-DGODOTCPP_PRECISION=single -DGODOTCPP_THREADS=ON -DGODOTCPP_DEV_BUILD=OFF \
 	-DGODOTCPP_CUSTOM_API_FILE="$API_DIR/extension_api.json" \
 	-DGODOTCPP_BUILD_PROFILE="$ROOT_DIR/gdextension/native_full_build_profile.json"
@@ -63,8 +63,8 @@ OUTPUT="$("$GODOT_BIN" --headless --path "$embedded/project" --script res://smok
 	exit 1
 }
 printf '%s\n' "$OUTPUT"
-if [[ "$OUTPUT" != *"MTERRAIN_EMBEDDED_RUNTIME_OK"* ]]; then
-	printf 'CMake embedding smoke did not emit its success marker.\n' >&2
+if [[ "$OUTPUT" == *"ERROR:"* || "$OUTPUT" != *"MTERRAIN_EMBEDDED_RUNTIME_OK"* ]]; then
+	printf 'CMake embedding smoke reported errors or omitted its success marker.\n' >&2
 	exit 1
 fi
 printf 'MTERRAIN_CMAKE_NATIVE_REGRESSIONS_OK\n'

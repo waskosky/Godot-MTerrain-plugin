@@ -17,12 +17,11 @@ void MMesh::_bind_methods(){
     ClassDB::bind_method(D_METHOD("get_mesh_rid"), &MMesh::get_mesh_rid);
     ClassDB::bind_method(D_METHOD("get_mesh"), &MMesh::get_mesh);
 
-    ClassDB::bind_method(D_METHOD("get_surface_count"), &MMesh::get_surface_count);
-    ClassDB::bind_method(D_METHOD("get_aabb"), &MMesh::get_aabb);
+    // Mesh owns the public queries and calls _get_surface_count and _get_aabb.
     ClassDB::bind_method(D_METHOD("material_set_get_count"), &MMesh::material_set_get_count);
     ClassDB::bind_method(D_METHOD("material_set_get","set_id"), &MMesh::material_set_get);
     ClassDB::bind_method(D_METHOD("material_get","set_id","surface_index"), &MMesh::material_get);
-    ClassDB::bind_method(D_METHOD("surface_set_material","set_id","surface_index","material_path"), &MMesh::surface_set_material);
+    ClassDB::bind_method(D_METHOD("set_surface_material_path","set_id","surface_index","material_path"), &MMesh::surface_set_material);
     ClassDB::bind_method(D_METHOD("add_material_set"), &MMesh::add_material_set);
     ClassDB::bind_method(D_METHOD("material_set_resize","size"), &MMesh::material_set_resize);
     ClassDB::bind_method(D_METHOD("clear_material_set","set_id"), &MMesh::clear_material_set);

@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GODOT_BIN="${GODOT_BIN:-${GODOT_CMD:-}}"
 
 if [[ -z "$GODOT_BIN" || ! -x "$GODOT_BIN" ]]; then
-	printf 'Set GODOT_BIN to the pinned Godot 4.7 editor executable.\n' >&2
+	printf 'Set GODOT_BIN to the pinned Godot 4.8 editor executable.\n' >&2
 	exit 1
 fi
 
@@ -21,7 +21,7 @@ OUTPUT="$($GODOT_BIN --headless --path "$STAGE_DIR" --script res://smoke.gd 2>&1
 	exit 1
 }
 printf '%s\n' "$OUTPUT"
-if [[ "$OUTPUT" != *"MTERRAIN_WEB_EXTENDED_SMOKE_OK"* ]]; then
-	printf 'MTerrain extended runtime smoke did not emit its success marker.\n' >&2
+if [[ "$OUTPUT" == *"ERROR:"* || "$OUTPUT" != *"MTERRAIN_WEB_EXTENDED_SMOKE_OK"* ]]; then
+	printf 'MTerrain extended runtime smoke reported errors or omitted its success marker.\n' >&2
 	exit 1
 fi
